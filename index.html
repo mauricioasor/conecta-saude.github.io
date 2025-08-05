@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Conecta Saúde Joinville - Protótipo</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+
+    <style>
+        /* Estilos Gerais */
+        :root {
+            --cor-primaria: #005a8d; /* Azul escuro institucional */
+            --cor-secundaria: #00a8e8; /* Azul claro para destaques */
+            --cor-sucesso: #2a9d8f; /* Verde para status livre/sucesso */
+            --cor-alerta: #e9c46a; /* Amarelo para status moderado/alerta */
+            --cor-perigo: #e76f51; /* Vermelho/Laranja para status lotado/perigo */
+            --cor-fundo: #f4f4f9; /* Fundo geral levemente acinzentado */
+            --cor-texto: #333;
+            --cor-texto-claro: #fff;
+            --sombra-padrao: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        body {
+            font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            background-color: var(--cor-fundo);
+            color: var(--cor-texto);
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        /* Cabeçalho */
+        header {
+            background-color: var(--cor-primaria);
+            color: var(--cor-texto-claro);
+            padding: 15px 30px; /* Reduzido padding vertical */
+            text-align: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+        header h1 {
+            margin: 0;
+            font-size: clamp(1.4em, 4vw, 1.7em); 
+        }
+        .gemini-feature-btn {
+            background-color: var(--cor-secundaria);
+            color: var(--cor-texto-claro);
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9em;
+            font-weight: bold;
+            transition: background-color 0.2s;
+        }
+        .gemini-feature-btn:hover {
+            background-color: #0095cc; /* Tom mais escuro do azul secundário */
+        }
+
+
+        /* Conteúdo Principal */
+        .container {
+            display: flex;
+            flex-wrap: wrap; 
+            flex: 1; 
+            padding: 20px;
+            gap: 20px; 
+        }
+
+        .lista-unidades-container, .mapa-geral-container {
+            flex: 1 1 400px; 
+            min-width: 320px; 
+            background: var(--cor-texto-claro);
+            border-radius: 8px;
+            box-shadow: var(--sombra-padrao);
+            overflow: hidden; 
+            display: flex;
+            flex-direction: column;
+        }
+
+        .container-header {
+            padding: 15px 20px;
+            background-color: #f9f9f9; 
+            border-bottom: 1px solid #eee;
+        }
+        .container-header h2 {
+            margin: 0;
+            font-size: clamp(1.2em, 3vw, 1.4em);
+            color: var(--cor-primaria);
+        }
+        .container-header p {
+            margin: 5px 0 0 0;
+            color: #666;
+            font-size: 0.9em;
+        }
+
+        #unidades-saude-lista {
+            list-style-type: none;
+            padding: 0;
+            margin: 0;
+            overflow-y: auto; 
+            flex-grow: 1; 
+        }
+        .unidade-item {
+            display: flex;
+            flex-wrap: wrap; 
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 20px;
+            border-bottom: 1px solid #eee;
+            gap: 15px;
+        }
+        .unidade-item:last-child {
+            border-bottom: none;
+        }
+        .unidade-info h3 {
+            margin: 0 0 5px 0;
+            font-size: 1.1em;
+            color: var(--cor-primaria);
+        }
+        .unidade-info p {
+            margin: 0;
+            color: #555;
+            font-size: 0.9em;
+        }
+        .unidade-status {
+            text-align: right;
+            min-width: 150px; 
+        }
+        .status-badge {
+            display: inline-block;
+            padding: 6px 12px;
+            border-radius: 16px; 
+            color: var(--cor-texto-claro);
+            font-weight: bold;
+            font-size: 0.85em;
+            margin-bottom: 8px;
+            min-width: 80px;
+            text-align: center;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .status-livre { background-color: var(--cor-sucesso); }
+        .status-moderado { background-color: var(--cor-alerta); color: #333; }
+        .status-lotado { background-color: var(--cor-perigo); }
+
+        .unidade-item-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 5px;
+        }
+
+        .ver-mapa-btn, .rota-btn {
+            background: none;
+            border: 1px solid var(--cor-secundaria);
+            color: var(--cor-secundaria);
+            padding: 8px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            font-size: 0.85em;
+            font-weight: 500;
+        }
+        .ver-mapa-btn:hover, .rota-btn:hover {
+            background-color: var(--cor-secundaria);
+            color: var(--cor-texto-claro);
+        }
+        .rota-btn {
+            border-color: var(--cor-sucesso);
+            color: var(--cor-sucesso);
+        }
+        .rota-btn:hover {
+            background-color: var(--cor-sucesso);
+            color: var(--cor-texto-claro);
+        }
+
+        #mapa-principal {
+            width: 100%;
+            height: 100%; 
+            flex-grow: 1; 
+            background-color: #e6e6e6; 
+            border-radius: 0 0 8px 8px; 
+        }
+        
+        .localizacao-btn-container {
+            padding: 15px 20px;
+            background-color: #f9f9f9;
+            border-top: 1px solid #eee;
+        }
+
+        .localizacao-btn {
+            display: block;
+            width: 100%;
+            padding: 12px 15px;
+            font-size: 1em;
+            font-weight: bold;
+            background-color: var(--cor-sucesso);
+            color: var(--cor-texto-claro);
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .localizacao-btn:hover {
+            background-color: #248a7f; 
+        }
+        .localizacao-btn:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+
+        footer {
+            text-align: center;
+            padding: 15px;
+            background-color: #e9ecef;
+            color: #6c757d;
+            font-size: 0.9em;
+            border-top: 1px solid #dee2e6;
+        }
+
+        /* Modal de Sintomas */
+        .modal {
+            display: none; /* Escondido por padrão */
+            position: fixed;
+            z-index: 2000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.5); /* Fundo escurecido */
+            padding-top: 60px;
+        }
+        .modal-content {
+            background-color: #fefefe;
+            margin: 5% auto;
+            padding: 25px;
+            border: 1px solid #888;
+            width: 90%;
+            max-width: 600px;
+            border-radius: 8px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            position: relative;
+        }
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 15px;
+            margin-bottom: 20px;
+        }
+        .modal-header h2 {
+            margin: 0;
+            color: var(--cor-primaria);
+            font-size: 1.5em;
+        }
+        .close-btn {
+            color: #aaa;
+            font-size: 30px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .close-btn:hover,
+        .close-btn:focus {
+            color: black;
+            text-decoration: none;
+        }
+        #sintomas-input {
+            width: calc(100% - 22px); /* Considera padding e borda */
+            padding: 10px;
+            margin-bottom: 20px;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            min-height: 100px;
+            font-family: inherit;
+            font-size: 1em;
+            resize: vertical;
+        }
+        #analisar-sintomas-btn {
+            background-color: var(--cor-sucesso);
+            color: white;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 1em;
+            font-weight: bold;
+            transition: background-color 0.2s;
+        }
+        #analisar-sintomas-btn:hover {
+            background-color: #248a7f;
+        }
+        #analisar-sintomas-btn:disabled {
+            background-color: #ccc;
+        }
+        #resultado-gemini {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #f9f9f9;
+            border-radius: 6px;
+            border: 1px solid #eee;
+            min-height: 100px;
+            white-space: pre-wrap; /* Preserva quebras de linha e espaços */
+            font-size: 0.95em;
+        }
+        .disclaimer {
+            font-size: 0.8em;
+            color: #777;
+            margin-top: 15px;
+            text-align: center;
+            font-style: italic;
+        }
+         /* Spinner de Carregamento */
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: var(--cor-primaria);
+            animation: spin 1s ease infinite;
+            margin: 20px auto;
+            display: none; /* Escondido por padrão */
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+
+        @media (max-width: 800px) {
+            .container {
+                flex-direction: column; 
+            }
+            .lista-unidades-container, .mapa-geral-container {
+                height: auto; 
+                max-height: 70vh; /* Aumentado para melhor visualização no mobile */
+            }
+            #mapa-principal {
+                min-height: 300px; 
+            }
+            .unidade-item {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+            .unidade-status {
+                text-align: left;
+                width: 100%;
+                margin-top: 10px;
+            }
+            .modal-content {
+                width: 95%;
+                margin: 10% auto; /* Ajuste para mobile */
+                padding: 20px;
+            }
+            .modal-header h2 {
+                font-size: 1.3em;
+            }
+            header {
+                padding: 15px 20px;
+            }
+            header h1 {
+                font-size: 1.3em;
+            }
+            .gemini-feature-btn {
+                font-size: 0.85em;
+                padding: 8px 15px;
+            }
+        }
+
+        .leaflet-marker-icon .marker-text {
+            position: absolute;
+            bottom: -15px; 
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: white;
+            padding: 2px 5px;
+            border-radius: 3px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+            font-size: 10px;
+            white-space: nowrap;
+        }
+        /* Marcador para ponto de partida aleatório */
+        .random-start-marker {
+            background-color: rgba(0, 0, 255, 0.7); /* Azul com transparência */
+            border: 2px solid white;
+            border-radius: 50%;
+            width: 12px;
+            height: 12px;
+            box-shadow: 0 0 5px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Conecta Saúde Joinville</h1>
+        <button id="abrir-modal-sintomas-btn" class="gemini-feature-btn">✨ Verificar Sintomas e Obter Orientação</button>
+    </header>
+
+    <div class="container">
+        <div class="lista-unidades-container">
+            <div class="container-header">
+                <h2>Unidades de Atendimento 24h</h2>
+                <p>Situação atualizada em tempo real</p>
+            </div>
+            <ul id="unidades-saude-lista">
+                <li class="unidade-item">Carregando unidades...</li>
+            </ul>
+        </div>
+
+        <div class="mapa-geral-container">
+            <div class="container-header">
+                <h2>Mapa e Rotas</h2>
+                <p id="mapa-status-info">Visualize as unidades e calcule seu trajeto</p>
+            </div>
+            <div id="mapa-principal"></div>
+            <div class="localizacao-btn-container">
+                <button id="buscar-localizacao-btn" class="localizacao-btn">Achar minha localização e calcular melhor rota</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="sintomas-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>✨ Verificador de Sintomas</h2>
+                <span class="close-btn" id="fechar-modal-sintomas-btn">&times;</span>
+            </div>
+            <p>Descreva seus sintomas abaixo. Nossa IA fornecerá informações gerais e orientações. <strong>Isto não substitui uma consulta médica.</strong></p>
+            <textarea id="sintomas-input" placeholder="Ex: Febre alta, dor de cabeça forte e tosse seca há 2 dias..."></textarea>
+            <button id="analisar-sintomas-btn">Analisar Sintomas</button>
+            <div id="sintomas-spinner" class="spinner"></div>
+            <div id="resultado-gemini">
+                </div>
+            <p class="disclaimer">Lembre-se: as informações fornecidas são para orientação geral e não constituem um diagnóstico. Procure sempre um profissional de saúde para avaliação médica.</p>
+        </div>
+    </div>
+
+    <footer>
+        <p>&copy; 2024-2025 Conecta Saúde Joinville. Protótipo para apresentação.</p>
+    </footer>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+    <script>
+        // --- DADOS DE EXEMPLO DAS UNIDADES DE SAÚDE ---
+        const unidadesSaude = [
+            { id: 1, nome: "PA Leste 24h", endereco: "Rua Albano Schmidt, S/N - Boa Vista", lat: -26.2832, lon: -48.8165, status: 'lotado', espera: 120, pessoas: 35, tipo: "PA 24h" },
+            { id: 2, nome: "PA Sul 24h", endereco: "Rua Florianópolis, S/N - Itaum", lat: -26.3383, lon: -48.8308, status: 'moderado', espera: 45, pessoas: 12, tipo: "PA 24h" },
+            { id: 3, nome: "PA Norte 24h", endereco: "Rua Guilherme, S/N - Costa e Silva", lat: -26.2620, lon: -48.8590, status: 'livre', espera: 15, pessoas: 4, tipo: "PA 24h" }
+        ];
+        
+        let localizacaoUsuario = null;
+        let controleRota = null;
+        let mapaPrincipal = null;
+        let marcadoresUnidades = L.layerGroup(); 
+        let marcadorPontoPartidaAleatorio = null; // Para o marcador do ponto de partida aleatório
+
+        // Função para gerar coordenadas aleatórias dentro de uma área aproximada de Joinville
+        function getCoordenadaAleatoriaJoinville() {
+            const minLat = -26.40; // Sul de Joinville (um pouco mais restrito)
+            const maxLat = -26.20; // Norte de Joinville (um pouco mais restrito)
+            const minLon = -48.90; // Oeste de Joinville (um pouco mais restrito)
+            const maxLon = -48.80; // Leste de Joinville (um pouco mais restrito)
+
+            const lat = Math.random() * (maxLat - minLat) + minLat;
+            const lon = Math.random() * (maxLon - minLon) + minLon;
+            return L.latLng(lat.toFixed(4), lon.toFixed(4)); // Arredonda para 4 casas decimais
+        }
+
+
+        function inicializarMapa() {
+            mapaPrincipal = L.map('mapa-principal').setView([-26.3045, -48.8456], 12); 
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(mapaPrincipal);
+            marcadoresUnidades.addTo(mapaPrincipal); 
+        }
+        
+        function getStatusClass(status) {
+            if (status === 'livre') return 'status-livre';
+            if (status === 'moderado') return 'status-moderado';
+            if (status === 'lotado') return 'status-lotado';
+            return '';
+        }
+
+        function renderizarListaUnidades() {
+            const listaElement = document.getElementById('unidades-saude-lista');
+            listaElement.innerHTML = ''; 
+
+            unidadesSaude.forEach(unidade => {
+                const item = document.createElement('li');
+                item.className = 'unidade-item';
+                item.innerHTML = `
+                    <div class="unidade-info">
+                        <h3>${unidade.nome}</h3>
+                        <p>${unidade.endereco}</p>
+                    </div>
+                    <div class="unidade-status">
+                        <span class="status-badge ${getStatusClass(unidade.status)}" id="status-badge-${unidade.id}">${unidade.status.toUpperCase()}</span>
+                        <p><strong><span id="pessoas-${unidade.id}">${unidade.pessoas}</span></strong> na espera</p>
+                        <p>~ <span id="espera-${unidade.id}">${unidade.espera}</span> min</p>
+                        <div class="unidade-item-actions">
+                            <button class="ver-mapa-btn" onclick="centralizarNoMapa(${unidade.id})">Ver no Mapa</button>
+                            <button class="rota-btn" onclick="calcularRotaParaUnidade(${unidade.id}, true)" title="Calcular rota de um ponto aleatório para esta unidade">Rota (Exemplo)</button>
+                        </div>
+                    </div>
+                `;
+                listaElement.appendChild(item);
+            });
+        }
+        
+        function adicionarMarcadoresNoMapa() {
+            marcadoresUnidades.clearLayers(); 
+            unidadesSaude.forEach(unidade => {
+                const corIcone = unidade.status === 'livre' ? 'green' : unidade.status === 'moderado' ? 'orange' : 'red';
+                const icone = L.icon({
+                    iconUrl: `https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-${corIcone}.png`,
+                    shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+                    iconSize: [25, 41],
+                    iconAnchor: [12, 41],
+                    popupAnchor: [1, -34],
+                    shadowSize: [41, 41]
+                });
+
+                const marcador = L.marker([unidade.lat, unidade.lon], { icon: icone }).addTo(marcadoresUnidades);
+                marcador.bindPopup(`<b>${unidade.nome}</b><br>${unidade.status.toUpperCase()} - ${unidade.pessoas} pessoas na espera.<br>Espera: ~${unidade.espera} min.`);
+                marcador.unidadeId = unidade.id; 
+            });
+        }
+        
+        function simularDadosEmTempoReal() {
+            setInterval(() => {
+                let atualizacaoNecessaria = false;
+                unidadesSaude.forEach(unidade => {
+                    const mudancaPessoas = Math.floor(Math.random() * 7) - 3; 
+                    unidade.pessoas = Math.max(0, unidade.pessoas + mudancaPessoas);
+                    unidade.espera = Math.max(5, Math.round(unidade.pessoas * (2.5 + Math.random() * 2))); 
+                    
+                    let novoStatus = unidade.status;
+                    if (unidade.pessoas >= 25) novoStatus = 'lotado';
+                    else if (unidade.pessoas >= 10) novoStatus = 'moderado';
+                    else novoStatus = 'livre';
+
+                    if (unidade.status !== novoStatus) {
+                        unidade.status = novoStatus;
+                        atualizacaoNecessaria = true; 
+                    }
+
+                    const pessoasEl = document.getElementById(`pessoas-${unidade.id}`);
+                    const esperaEl = document.getElementById(`espera-${unidade.id}`);
+                    const statusBadgeEl = document.getElementById(`status-badge-${unidade.id}`);
+
+                    if(pessoasEl) pessoasEl.innerText = unidade.pessoas;
+                    if(esperaEl) esperaEl.innerText = unidade.espera;
+                    if(statusBadgeEl) {
+                        statusBadgeEl.className = `status-badge ${getStatusClass(unidade.status)}`;
+                        statusBadgeEl.innerText = unidade.status.toUpperCase();
+                    }
+                });
+
+                if (atualizacaoNecessaria) {
+                    adicionarMarcadoresNoMapa(); 
+                } else {
+                    marcadoresUnidades.eachLayer(marcador => {
+                        const unidade = unidadesSaude.find(u => u.id === marcador.unidadeId);
+                        if (unidade && marcador.isPopupOpen()) {
+                             marcador.setPopupContent(`<b>${unidade.nome}</b><br>${unidade.status.toUpperCase()} - ${unidade.pessoas} pessoas na espera.<br>Espera: ~${unidade.espera} min.`);
+                        }
+                    });
+                }
+            }, 8000); 
+        }
+
+        window.centralizarNoMapa = function(idUnidade) {
+            const unidade = unidadesSaude.find(u => u.id === idUnidade);
+            if (unidade && mapaPrincipal) {
+                mapaPrincipal.setView([unidade.lat, unidade.lon], 15);
+                marcadoresUnidades.eachLayer(marcador => {
+                    if (marcador.unidadeId === idUnidade) {
+                        marcador.openPopup();
+                    }
+                });
+            }
+        }
+        
+        document.getElementById('buscar-localizacao-btn').addEventListener('click', () => {
+            const mapaStatusEl = document.getElementById('mapa-status-info');
+            const btn = document.getElementById('buscar-localizacao-btn');
+            mapaStatusEl.innerText = 'Obtendo sua localização...';
+            btn.disabled = true;
+            btn.innerText = 'Processando...';
+
+            if (marcadorPontoPartidaAleatorio) { // Remove marcador aleatório se existir
+                mapaPrincipal.removeLayer(marcadorPontoPartidaAleatorio);
+                marcadorPontoPartidaAleatorio = null;
+            }
+
+            if (!navigator.geolocation) {
+                mapaStatusEl.innerText = 'Geolocalização não é suportada pelo seu navegador.';
+                alert('Geolocalização não é suportada pelo seu navegador.');
+                btn.disabled = false;
+                btn.innerText = 'Achar minha localização e calcular melhor rota';
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(posicao => {
+                const { latitude, longitude } = posicao.coords;
+                localizacaoUsuario = L.latLng(latitude, longitude);
+                
+                mapaPrincipal.eachLayer(layer => {
+                    if (layer.options && layer.options.title === 'userLocationMarker') {
+                        mapaPrincipal.removeLayer(layer);
+                    }
+                });
+
+                L.marker(localizacaoUsuario, {
+                    icon: L.icon({
+                        iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
+                        shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+                        iconSize: [25, 41],
+                        iconAnchor: [12, 41],
+                        popupAnchor: [1, -34],
+                        shadowSize: [41, 41]
+                    }),
+                    title: 'userLocationMarker' 
+                }).addTo(mapaPrincipal).bindPopup('<b>Você está aqui!</b>').openPopup();
+                
+                mapaPrincipal.setView(localizacaoUsuario, 14);
+                mapaStatusEl.innerText = 'Calculando rota para a melhor opção...';
+                calcularMelhorRotaGlobal();
+                btn.disabled = false;
+                btn.innerText = 'Achar minha localização e calcular melhor rota';
+
+            }, () => {
+                mapaStatusEl.innerText = 'Não foi possível obter sua localização. Verifique as permissões.';
+                alert('Não foi possível obter sua localização. Por favor, habilite o serviço de localização e permita o acesso.');
+                btn.disabled = false;
+                btn.innerText = 'Achar minha localização e calcular melhor rota';
+            });
+        });
+
+        // Modificada para aceitar um booleano 'rotaAleatoria'
+        window.calcularRotaParaUnidade = function(idUnidade, rotaAleatoria = false) {
+            const mapaStatusEl = document.getElementById('mapa-status-info');
+            const unidadeDestino = unidadesSaude.find(u => u.id === idUnidade);
+
+            if (!unidadeDestino) {
+                console.error("Unidade de destino não encontrada:", idUnidade);
+                return;
+            }
+
+            let pontoPartida;
+
+            if (rotaAleatoria) {
+                pontoPartida = getCoordenadaAleatoriaJoinville();
+                mapaStatusEl.innerText = `Calculando rota de exemplo para ${unidadeDestino.nome}...`;
+                
+                // Remove marcador aleatório anterior, se existir
+                if (marcadorPontoPartidaAleatorio) {
+                    mapaPrincipal.removeLayer(marcadorPontoPartidaAleatorio);
+                }
+                // Adiciona um novo marcador para o ponto de partida aleatório
+                marcadorPontoPartidaAleatorio = L.marker(pontoPartida, {
+                    icon: L.divIcon({className: 'random-start-marker', iconSize: [12,12]})
+                }).addTo(mapaPrincipal).bindPopup('Ponto de partida (Exemplo)');
+                mapaPrincipal.setView(pontoPartida, 13);
+
+
+            } else {
+                if (!localizacaoUsuario) {
+                    mapaStatusEl.innerText = 'Clique primeiro em "Achar minha localização..." para definir sua posição.';
+                    alert('Por favor, obtenha sua localização primeiro clicando no botão principal do mapa.');
+                    document.getElementById('buscar-localizacao-btn').focus();
+                    return;
+                }
+                pontoPartida = localizacaoUsuario;
+                mapaStatusEl.innerText = `Calculando rota para ${unidadeDestino.nome}...`;
+                 if (marcadorPontoPartidaAleatorio) { // Remove marcador aleatório se existir
+                    mapaPrincipal.removeLayer(marcadorPontoPartidaAleatorio);
+                    marcadorPontoPartidaAleatorio = null;
+                }
+            }
+            
+            gerarRota(pontoPartida, L.latLng(unidadeDestino.lat, unidadeDestino.lon), unidadeDestino.nome);
+        }
+        
+        function calcularMelhorRotaGlobal() {
+            if (!localizacaoUsuario) return;
+            if (marcadorPontoPartidaAleatorio) { // Remove marcador aleatório se existir
+                mapaPrincipal.removeLayer(marcadorPontoPartidaAleatorio);
+                marcadorPontoPartidaAleatorio = null;
+            }
+            
+            let melhorUnidade = null;
+            if (unidadesSaude.length === 0) {
+                document.getElementById('mapa-status-info').innerText = 'Nenhuma unidade de atendimento cadastrada.';
+                return;
+            }
+
+            let unidadesLivres = unidadesSaude.filter(u => u.status === 'livre');
+            let unidadesModeradas = unidadesSaude.filter(u => u.status === 'moderado');
+
+            if (unidadesLivres.length > 0) {
+                melhorUnidade = unidadesLivres.reduce((melhor, atual) => atual.espera < melhor.espera ? atual : melhor);
+            } else if (unidadesModeradas.length > 0) {
+                melhorUnidade = unidadesModeradas.reduce((melhor, atual) => atual.espera < melhor.espera ? atual : melhor);
+            } else { 
+                melhorUnidade = unidadesSaude.reduce((melhor, atual) => atual.espera < melhor.espera ? atual : melhor);
+            }
+            
+            if (melhorUnidade) {
+                gerarRota(localizacaoUsuario, L.latLng(melhorUnidade.lat, melhorUnidade.lon), melhorUnidade.nome);
+            } else {
+                 document.getElementById('mapa-status-info').innerText = 'Não foi possível determinar a melhor rota.';
+            }
+        }
+
+        function gerarRota(origem, destino, nomeDestino) {
+            const mapaStatusEl = document.getElementById('mapa-status-info');
+            if(controleRota) {
+                mapaPrincipal.removeControl(controleRota);
+            }
+            
+            controleRota = L.Routing.control({
+                waypoints: [ origem, destino ],
+                routeWhileDragging: false, 
+                language: 'pt-BR',
+                lineOptions: { styles: [{color: 'var(--cor-primaria)', opacity: 0.9, weight: 7}] },
+                createMarker: function(i, waypoint, n) { // Não cria marcadores padrão, exceto se quisermos customizar
+                     return null; 
+                }, 
+                show: false, 
+                fitSelectedRoutes: true, 
+                collapsible: true 
+            }).on('routesfound', function(e) {
+                const rota = e.routes[0];
+                if (rota && rota.summary) {
+                    const tempo = Math.round(rota.summary.totalTime / 60);
+                    const distancia = (rota.summary.totalDistance / 1000).toFixed(1);
+                    mapaStatusEl.innerHTML = `Rota para <b>${nomeDestino}</b>: ${distancia} km - Aprox. ${tempo} min de carro.`;
+                } else {
+                     mapaStatusEl.innerHTML = `Não foi possível encontrar uma rota para <b>${nomeDestino}</b>.`;
+                }
+            }).on('routingerror', function(e) {
+                mapaStatusEl.innerHTML = `Erro ao calcular rota para <b>${nomeDestino}</b>. Tente novamente.`;
+                console.error("Erro de Roteamento:", e);
+            }).addTo(mapaPrincipal);
+        }
+
+        // --- LÓGICA DO MODAL DE SINTOMAS E API GEMINI ---
+        const modalSintomas = document.getElementById('sintomas-modal');
+        const btnAbrirModalSintomas = document.getElementById('abrir-modal-sintomas-btn');
+        const btnFecharModalSintomas = document.getElementById('fechar-modal-sintomas-btn');
+        const btnAnalisarSintomas = document.getElementById('analisar-sintomas-btn');
+        const inputSintomas = document.getElementById('sintomas-input');
+        const divResultadoGemini = document.getElementById('resultado-gemini');
+        const spinnerSintomas = document.getElementById('sintomas-spinner');
+
+        btnAbrirModalSintomas.onclick = function() {
+            modalSintomas.style.display = "block";
+            divResultadoGemini.innerHTML = ""; 
+            inputSintomas.value = ""; 
+        }
+        btnFecharModalSintomas.onclick = function() {
+            modalSintomas.style.display = "none";
+        }
+        window.onclick = function(event) {
+            if (event.target == modalSintomas) {
+                modalSintomas.style.display = "none";
+            }
+        }
+
+        btnAnalisarSintomas.addEventListener('click', async () => {
+            const sintomasDescritos = inputSintomas.value.trim();
+            if (!sintomasDescritos) {
+                divResultadoGemini.innerHTML = "Por favor, descreva seus sintomas.";
+                return;
+            }
+
+            divResultadoGemini.innerHTML = "";
+            spinnerSintomas.style.display = 'block';
+            btnAnalisarSintomas.disabled = true;
+
+            const prompt = `Um usuário está descrevendo os seguintes sintomas: "${sintomasDescritos}". Com base APENAS nesses sintomas, forneça:
+1. Uma breve análise geral e possíveis áreas de preocupação (sem fazer diagnósticos específicos de doenças).
+2. Uma recomendação sobre o tipo de atendimento que pode ser mais apropriado (por exemplo, um dos Prontos Atendimentos 24h de Joinville para emergências/urgências, consulta médica regular para casos menos urgentes, ou autocuidado para sintomas leves).
+3. Conselhos gerais de saúde relacionados aos sintomas descritos (por exemplo, repouso, hidratação, observação de piora).
+Inclua um aviso MUITO CLARO e em destaque (por exemplo, usando letras maiúsculas ou negrito) de que esta informação NÃO SUBSTITUI UMA CONSULTA MÉDICA PROFISSIONAL e que um médico DEVE SER CONSULTADO para diagnóstico e tratamento.
+Responda em português brasileiro, de forma clara e organizada.`;
+
+            try {
+                let chatHistory = [];
+                chatHistory.push({ role: "user", parts: [{ text: prompt }] });
+                const payload = { contents: chatHistory };
+                const apiKey = ""; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+                
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    console.error('Erro da API Gemini:', errorData);
+                    throw new Error(`Erro na API: ${response.statusText}. Detalhes: ${JSON.stringify(errorData)}`);
+                }
+
+                const result = await response.json();
+
+                if (result.candidates && result.candidates.length > 0 &&
+                    result.candidates[0].content && result.candidates[0].content.parts &&
+                    result.candidates[0].content.parts.length > 0) {
+                    const text = result.candidates[0].content.parts[0].text;
+                    divResultadoGemini.innerText = text;
+                } else {
+                    divResultadoGemini.innerText = "Não foi possível obter uma resposta da IA no momento. Tente novamente mais tarde.";
+                    console.error('Resposta inesperada da API Gemini:', result);
+                }
+
+            } catch (error) {
+                console.error('Erro ao chamar a API Gemini:', error);
+                divResultadoGemini.innerText = `Ocorreu um erro ao processar sua solicitação: ${error.message}. Por favor, tente novamente mais tarde.`;
+            } finally {
+                spinnerSintomas.style.display = 'none';
+                btnAnalisarSintomas.disabled = false;
+            }
+        });
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            inicializarMapa();
+            renderizarListaUnidades();
+            adicionarMarcadoresNoMapa();
+            simularDadosEmTempoReal();
+        });
+    </script>
+</body>
+</html>
